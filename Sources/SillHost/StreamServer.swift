@@ -1545,9 +1545,11 @@ final class StreamServer {
                     self.receiveLoop(client)
                     return
                 }
-                if header.kind == .input {
+                if header.kind == .input || header.kind == .pen {
                     self.lastInputAt = Date().timeIntervalSince1970
                     if self.tickTimer == nil { self.updateTicking() }
+                }
+                if header.kind == .input {
                     // This device moves the Mac's pointer now. The count and the controller change
                     // in the same queue turn as every sample, so no kind 26 carries the new count
                     // with the old controller (docs/pointer-visibility-plan.md §3.3).

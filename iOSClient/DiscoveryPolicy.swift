@@ -800,7 +800,9 @@ enum DiscoveryPolicy {
     /// 2026-10-28 the Mac could not start the Desktop the device asked for on its first list, its
     /// next lists came within the spacing, and nothing asked again: the panel stayed black until the
     /// person left. A clock set back waits the spacing, never longer.
-    static func autoDesktop(watched: Watched, sinceLastAuto: Double, choseSinceLastAuto: Bool) -> AutoDesktop {
+    static func autoDesktop(watched: Watched, sinceLastAuto: Double, choseSinceLastAuto: Bool,
+                            padMode: Bool = false) -> AutoDesktop {
+        guard !padMode else { return .leave }
         let spaced = sinceLastAuto > autoDesktopSpacing
         switch watched {
         case .nothing, .desktop:
@@ -816,8 +818,9 @@ enum DiscoveryPolicy {
     /// person chose nothing since it was set, and no other automatic request went out (each starts its
     /// own spacing, and its own re-check). So a Desktop that failed is asked for once more 10 s after,
     /// and a Mac that keeps failing every 10 s, never faster.
-    static func autoDesktopRecheck(nothingStreams: Bool, choseSince: Bool, askedSince: Bool) -> Bool {
-        nothingStreams && !choseSince && !askedSince
+    static func autoDesktopRecheck(nothingStreams: Bool, choseSince: Bool, askedSince: Bool,
+                                   padMode: Bool = false) -> Bool {
+        !padMode && nothingStreams && !choseSince && !askedSince
     }
 
     /// The memory after a state from `mac`: true moves it to the front, false removes it, nil (an

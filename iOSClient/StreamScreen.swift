@@ -157,7 +157,7 @@ final class DeviceIdleTimer {
         var windows: [DeviceIdlePolicy.Window] = []
         for i in entries.indices {
             guard let client = entries[i].client, let window = entries[i].window else { continue }
-            let streaming = client.connected && client.active != .none
+            let streaming = client.connected && (client.active != .none || client.padMode)
             let front = window.windowScene?.activationState == .foregroundActive
             if !front { entries[i].frontSince = nil } else if entries[i].frontSince == nil { entries[i].frontSince = now }
             let used = DeviceIdlePolicy.lastUse(.init(input: client.lastPersonInputAt, control: client.lastActionAt,
@@ -2374,7 +2374,7 @@ private struct TopBar: View {
                 .allowsHitTesting(!scaleOpen)
                 .tourTarget(.desktop)
 
-            if !DuoLayout.phoneArrangement {
+            if !DuoLayout.phoneArrangement, client.hostPen != nil {
                 button(open: client.padMode, symbol: "rectangle.and.pencil.and.ellipsis", label: "数位板",
                        accessibilityLabel: client.padMode ? "切换回屏幕镜像" : "切换至无画面数位板模式",
                        action: { client.setPadMode(!client.padMode) })

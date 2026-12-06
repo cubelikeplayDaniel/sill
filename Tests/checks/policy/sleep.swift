@@ -210,6 +210,12 @@ func afterSleepPolicy() {
     typealias W = DiscoveryPolicy.Watched
     let allWatched: [W] = [.nothing, .desktop, .window(listed: false), .window(listed: true)]
     func auto(_ w: W, _ since: Double, chose: Bool = false) -> P.AutoDesktop { P.autoDesktop(watched: w, sinceLastAuto: since, choseSinceLastAuto: chose) }
+    check("autoDesktop: a screenless tablet never starts Desktop capture",
+          allWatched.allSatisfy { w in [0.0, 30.0].allSatisfy { since in
+              P.autoDesktop(watched: w, sinceLastAuto: since, choseSinceLastAuto: false, padMode: true) == .leave
+          } })
+    check("autoDesktopRecheck: a scheduled recovery leaves a screenless tablet alone",
+          !P.autoDesktopRecheck(nothingStreams: true, choseSince: false, askedSince: false, padMode: true))
     check("autoDesktop: nothing watched (a connection's first list): the Desktop at once", auto(.nothing, 1e9) == .ask)
     check("autoDesktop: the Desktop the Mac stopped: asked for again at once", auto(.desktop, 30) == .ask)
     check("autoDesktop: past the spacing, the person's choices since change nothing",

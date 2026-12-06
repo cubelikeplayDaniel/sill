@@ -33,7 +33,11 @@ final class PenInjector {
         var lastDownPoint: CGPoint = .zero
     }
 
-    private let source = CGEventSource(stateID: .hidSystemState)
+    private let source: CGEventSource? = {
+        let source = CGEventSource(stateID: .hidSystemState)
+        source?.userData = DarkenPolicy.eventTag
+        return source
+    }()
     private var states: [ObjectIdentifier: PenState] = [:]
     private var lastPoints: [ObjectIdentifier: CGPoint] = [:]
     private var deltaRemainder: [ObjectIdentifier: CGPoint] = [:]
@@ -72,14 +76,22 @@ final class PenInjector {
             if rect.isNull {
                 point = pointerNow(fallback: previousPoint)
             } else {
-                point = Pen.point(sample, in: rect)
+                point = InputLanding.point(x: sample.x, y: sample.y, in: rect, displayScale: nil)
                 lastPoints[device] = point
             }
             let ts = resolveTimestamp(for: sample, wasDown: wasDown, device: device)
             let posts = state.posts(for: sample.phase)
             for post in posts {
                 if post == .leave { sawLeave = true }
-                emit(post, sample: sample, at: point, from: previousPoint, timestamp: ts, device: device)
+                if post == .up, sample.phase == PenPhase.down || sample.phase == PenPhase.leave || sample.phase == PenPhase.hover {
+                    // Finish an interrupted stroke where it last drew, before moving to the next contact.
+                    let end = previousPoint ?? point
+                    let lift = PenSample(phase: PenPhase.up, x: 0, y: 0)
+                    emit(.up, sample: lift, at: end, from: end, timestamp: ts, device: device)
+                    deltaRemainder[device] = nil
+                } else {
+                    emit(post, sample: sample, at: point, from: previousPoint, timestamp: ts, device: device)
+                }
             }
             lastPoint = point
             lastPressure = state.down ? sample.pressure : 0
@@ -125,7 +137,7 @@ final class PenInjector {
             emit(post, sample: neutral, at: point, from: point, timestamp: ts, device: device)
         }
         #if canImport(AppKit)
-        if states.isEmpty {
+        if !dryRun, states.isEmpty {
             PenLandingOverlay.shared.dismiss(animated: false)
         }
         #endif
@@ -152,9 +164,9 @@ final class PenInjector {
         let minStepNs: UInt64 = 500_000       // 0.5 ms floor when two samples share a timestamp
         let defaultStepNs: UInt64 = 4_166_667 // 240 Hz (~4.17 ms) fallback when `sample.t` is absent
 
-        if let sampleT = sample.t, sampleT.isFinite, sampleT > 0 {
-            let sampleNs = Int64(sampleT * 1_000_000_000.0)
-            let isStrokeStart = !wasDown && (sample.phase == PenPhase.down || sample.phase == PenPhase.drag)
+        if let sampleT = sample.t, sampleT.isFinite, sampleT > 0,
+           let sampleNs = Int64(exactly: (sampleT * 1_000_000_000).rounded()) {
+            let isStrokeStart = sample.phase == PenPhase.down || (!wasDown && sample.phase == PenPhase.drag)
             let offset: Int64
             if isStrokeStart || strokeClockOffsetNs[device] == nil {
                 let anchorNs = max(nowNs, lastTimestampNs &+ minStepNs)
@@ -165,7 +177,7 @@ final class PenInjector {
                 let existing = strokeClockOffsetNs[device]!
                 let mapped = sampleNs &+ existing
                 let diff = Int64(bitPattern: nowNs) &- mapped
-                if abs(diff) > 80_000_000 {
+                if diff < -80_000_000 || diff > 80_000_000 {
                     let anchorNs = max(nowNs, lastTimestampNs &+ minStepNs)
                     offset = Int64(bitPattern: anchorNs) &- sampleNs
                     strokeClockOffsetNs[device] = offset

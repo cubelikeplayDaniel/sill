@@ -663,7 +663,16 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
             momentum.stop()
             releaseForwardedKeys()
             commitComposition("left its window")
+            if let sendPen, let p = smoothedPencilPos, pencilTouching || hoverIsPencil {
+                let leave = PenSample(phase: PenPhase.leave, x: p.x, y: p.y, t: CACurrentMediaTime())
+                sendPen(PenBatch(target: PenTarget.source, samples: [leave]))
+            }
             pencilTouching = false
+            hoverIsPencil = false
+            smoothedPencilPos = nil
+            pencilFilter.reset()
+            hoverFilter.reset()
+            lastPencilPressure = 0
         }
         // A session's start, a rotation's other layout, a reconnect's new screen: the proxy takes the
         // keyboard for a hardware keyboard (on the next turn, once this view is settled in the window).
@@ -953,9 +962,10 @@ final class InputOverlayView: UIView, UITextInput, UIGestureRecognizerDelegate {
 
         if touch.type == .pencil, let sendPen {
             lastPencilAt = CACurrentMediaTime()
-            lastPencilPressure = 0
             let coalesced = event?.coalescedTouches(for: touch) ?? []
-            var samples = coalesced.dropLast().compactMap { penSample(phase: PenPhase.drag, for: $0, clamped: true) }
+            var samples = coalesced
+                .filter { $0.timestamp < touch.timestamp }
+                .compactMap { penSample(phase: PenPhase.drag, for: $0, clamped: true) }
             if let up = penSample(phase: PenPhase.up, for: touch, clamped: true) {
                 samples.append(up)
             } else {

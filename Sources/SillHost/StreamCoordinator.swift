@@ -819,6 +819,7 @@ package final class StreamCoordinator {
                 self.routes[id] = nil
                 self.lastPairingWanted[id] = nil
                 self.connections[id] = nil
+                self.padDevices.remove(id)
                 self.appsAndIconsSent.remove(id)
                 self.lastPublished[id] = nil
                 self.linkReports[id] = nil
@@ -1709,6 +1710,9 @@ package final class StreamCoordinator {
         }
     }
 
+    // A device that explicitly picked no stream is using the main display as its tablet surface.
+    private var padDevices: Set<ObjectIdentifier> = []
+
     // MARK: Client messages
 
     /// `arrived`: the lock's reading as the network queue read the message (StreamServer.onMessage).
@@ -1720,6 +1724,7 @@ package final class StreamCoordinator {
         // on the Mac still goes, where the pointer is; nothing else of it acts, wakes the display or
         // raises a window. Its connection closes within 0.25 s.
         let sender = ObjectIdentifier(connection)
+        let inputTargetsDisplay = padDevices.contains(sender)
         if revoked.contains(sender) {
             if let input, injector.releasesWhatItHolds(input, from: sender) {
                 deliver(input, in: .null, from: sender)
@@ -1758,7 +1763,7 @@ package final class StreamCoordinator {
         // lock took gets here, so what the lock refuses or lets go is never held back.
         let passed = input.map { event in
             displayWake.pass(event, from: sender, at: CFAbsoluteTimeGetCurrent(),
-                             asleep: { pressLandsAsleep(event) })
+                             asleep: { pressLandsAsleep(event, targetsDisplay: inputTargetsDisplay) })
         }
         if passed?.waking == true { Stats.shared.bump(DisplayWake.heldKey) }
         // Every message goes to DisplayWake, which alone says which of them is a person at the device
@@ -1768,6 +1773,11 @@ package final class StreamCoordinator {
         switch message.kind {
         case .selectSource:
             guard let source = Wire.decode(StreamSource.self, from: message.payload) else { return }
+            if source == .none {
+                padDevices.insert(sender)
+            } else {
+                padDevices.remove(sender)
+            }
             // A window picked comes forward on the Mac, which closes a view a gesture opened; the
             // Desktop picked (as a device does before a gesture made over a window) leaves it.
             if case .window = source { gestureChords.forget() }
@@ -1819,7 +1829,7 @@ package final class StreamCoordinator {
         case .input:
             guard let event = passed?.event else { return }     // it does not decode, or a release held back
             let device = ObjectIdentifier(connection)
-            guard let rect = currentSourceRect() else {
+            guard let rect = (inputTargetsDisplay ? penDisplayRect : currentSourceRect()) else {
                 // Nothing streams (between sources, or the stream stopped: the window closed under a
                 // drag): input has nowhere to land. The up of a key or a button the Mac has down still
                 // goes (DroppedInput), a button's where the pointer is (`.null`), so no modifier this
@@ -1833,9 +1843,9 @@ package final class StreamCoordinator {
             gestureChords.input(Self.gestureInput(event))
             // A synthetic host acts on nothing: it posts no event (InputInjector.dryRun), so it
             // activates and raises nothing either.
-            if !synthetic { raiseIfInteracting(event) }
+            if !synthetic, !inputTargetsDisplay { raiseIfInteracting(event) }
             deliver(event, in: rect, from: device)
-            desktopInputMayActivate(event)
+            if !inputTargetsDisplay { desktopInputMayActivate(event) }
             switch event {
             case .text:
                 cursorShapes.noteDeviceTyping()
@@ -2085,9 +2095,10 @@ package final class StreamCoordinator {
     /// is staged there, as CoreGraphics reads it; the main display when nothing streams or the press
     /// lands on no display. A test host never reads a display: its test pattern never sleeps, but
     /// under SILL_TEST_DISPLAY_ASLEEP while that file exists.
-    private func pressLandsAsleep(_ event: InputEvent) -> Bool {
+    private func pressLandsAsleep(_ event: InputEvent, targetsDisplay: Bool) -> Bool {
         if synthetic { return testDisplayAsleepFile.map { FileManager.default.fileExists(atPath: $0) } ?? false }
-        guard case .pointer(_, let x, let y) = event, let rect = currentSourceRect(), !rect.isNull else {
+        let rect = targetsDisplay ? penDisplayRect : currentSourceRect()
+        guard case .pointer(_, let x, let y) = event, let rect, !rect.isNull else {
             return CGDisplayIsAsleep(CGMainDisplayID()) != 0
         }
         var display = CGDirectDisplayID(0)
@@ -2549,7 +2560,12 @@ package final class StreamCoordinator {
     /// a restart that follows the user's pick, and then it is queued like the user's own.
     private func handlePick(_ source: StreamSource) async {
         if switching {
-            if let r = restartOf, source != r { pickArrivedWhileSwitching = source }
+            if source == .none || pickArrivedWhileSwitching == .some(.none) {
+                // Keep Pad Mode's stop (or a later explicit pick) through an in-flight switch.
+                pickArrivedWhileSwitching = source
+            } else if let r = restartOf, source != r {
+                pickArrivedWhileSwitching = source
+            }
             return
         }
         // A pick of a window the catalog lists is the person's choice of it as it shows now: a tab switch

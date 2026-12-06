@@ -81,7 +81,8 @@ check("a whole stroke: enter, move, down, drag, drag, up, move, leave",
         == [[.enter, .move], [.down], [.drag], [.drag], [.up], [.move], [.leave]])
 check("a down without a hover enters first (an iPad without hover)", run([PenPhase.down]) == [[.enter, .down]])
 check("a drag without a down is the down", run([PenPhase.drag, PenPhase.drag]) == [[.enter, .down], [.drag]])
-check("a second down while down is a drag", run([PenPhase.down, PenPhase.down]) == [[.enter, .down], [.drag]])
+check("an explicit new contact closes a stroke whose up was lost",
+      run([PenPhase.down, PenPhase.drag, PenPhase.down, PenPhase.up]) == [[.enter, .down], [.drag], [.up, .down], [.up]])
 check("a hover while down lifts first", run([PenPhase.down, PenPhase.hover]) == [[.enter, .down], [.up, .move]])
 check("a leave while down lifts and leaves", run([PenPhase.down, PenPhase.leave]) == [[.enter, .down], [.up, .leave]])
 check("an up when not down posts nothing", run([PenPhase.up]) == [[]])

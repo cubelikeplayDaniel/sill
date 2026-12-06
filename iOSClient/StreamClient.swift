@@ -963,8 +963,10 @@ final class StreamClient: ObservableObject {
     private var sourceBeforePadMode: StreamSource = .desktop
 
     func setPadMode(_ on: Bool) {
-        guard padMode != on else { return }
+        guard padMode != on, !on || hostPen != nil else { return }
         padMode = on
+        desktopRecheck?.cancel()
+        desktopRecheck = nil
         if on {
             if active != .none { sourceBeforePadMode = active }
             select(.none)
@@ -3985,6 +3987,7 @@ final class StreamClient: ObservableObject {
     /// list, a Desktop the Mac stopped, a closed window, a re-check. Its spacing starts here, and a
     /// re-check of the spacing before is over.
     private func askForDesktopByItself() {
+        guard !padMode else { return }
         desktopRecheck?.cancel()
         desktopRecheck = nil
         lastAutoDesktop = Date()
@@ -4008,7 +4011,7 @@ final class StreamClient: ObservableObject {
             self.desktopRecheck = nil
             guard self.connected,
                   DiscoveryPolicy.autoDesktopRecheck(nothingStreams: self.active == .none, choseSince: self.choicesSent != choices,
-                                                     askedSince: self.lastAutoDesktop != last) else { return }
+                                                     askedSince: self.lastAutoDesktop != last, padMode: self.padMode) else { return }
             #if DEBUG
             print("session: still nothing streams 10 s after this device's Desktop request; asking for it again")
             #endif
@@ -4202,6 +4205,9 @@ final class StreamClient: ObservableObject {
     func sendPen(_ batch: PenBatch) {
         guard hostPen != nil, !batch.samples.isEmpty else { return }
         lastInputAt = ProcessInfo.processInfo.systemUptime
+        lastPersonInputAt = lastInputAt
+        DeviceIdleTimer.shared.used()
+        PictureInPictureHub.shared.used(self)
         if batch.samples.contains(where: { $0.phase == PenPhase.down }) {
             onCaretMayMove?()
         }
@@ -4618,7 +4624,7 @@ final class StreamClient: ObservableObject {
                 // what this device was watching is picked again (`resumeSource`).
                 if let resume = self.resumeSource {
                     self.resumeSource = nil
-                    if list.active == .none {
+                    if !self.padMode, list.active == .none {
                         var pick = resume
                         if case .window(let id) = resume, !list.windows.contains(where: { $0.id == id }) { pick = .desktop }
                         #if DEBUG
@@ -4643,7 +4649,8 @@ final class StreamClient: ObservableObject {
                     case .window(let id): watched = .window(listed: list.windows.contains { $0.id == id })
                     }
                     switch DiscoveryPolicy.autoDesktop(watched: watched, sinceLastAuto: Date().timeIntervalSince(self.lastAutoDesktop),
-                                                       choseSinceLastAuto: self.choicesSent != self.choicesAtLastAuto) {
+                                                       choseSinceLastAuto: self.choicesSent != self.choicesAtLastAuto,
+                                                       padMode: self.padMode) {
                     case .ask:
                         #if DEBUG
                         if watched == .desktop { print("session: the Mac stopped the Desktop; asking for it again") }

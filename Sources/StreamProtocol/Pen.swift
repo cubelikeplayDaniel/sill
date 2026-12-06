@@ -276,13 +276,10 @@ public struct PenState: Equatable, Sendable {
             return out
         case PenPhase.down:
             var out: [Pen.Post] = []
+            if down { out.append(.up) }
             if !near { near = true; out.append(.enter) }
-            if !down {
-                down = true
-                out.append(.down)
-            } else {
-                out.append(.drag)
-            }
+            down = true
+            out.append(.down)
             return out
         case PenPhase.drag:
             var out: [Pen.Post] = []

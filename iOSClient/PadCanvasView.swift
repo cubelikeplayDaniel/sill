@@ -56,8 +56,7 @@ struct PadCanvasView: View {
                     activeRect: activeRect,
                     reverseScrolling: reverseScrolling,
                     sendPen: { batch in client.sendPen(batch) },
-                    sendInputEvent: { event in client.sendInput(event) },
-                    usesPenProtocol: client.hostPen != nil
+                    sendInputEvent: { event in client.sendInput(event) }
                 )
             }
         }
@@ -69,7 +68,6 @@ private struct PadTouchRepresentable: UIViewRepresentable {
     let reverseScrolling: Bool
     let sendPen: (PenBatch) -> Void
     let sendInputEvent: (InputEvent) -> Void
-    let usesPenProtocol: Bool
 
     func makeUIView(context: Context) -> PadTouchUIView {
         let v = PadTouchUIView()
@@ -83,7 +81,6 @@ private struct PadTouchRepresentable: UIViewRepresentable {
         uiView.reverseScrolling = reverseScrolling
         uiView.sendPen = sendPen
         uiView.sendInputEvent = sendInputEvent
-        uiView.usesPenProtocol = usesPenProtocol
     }
 }
 
@@ -92,7 +89,6 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
     var reverseScrolling = false
     var sendPen: (PenBatch) -> Void = { _ in }
     var sendInputEvent: (InputEvent) -> Void = { _ in }
-    var usesPenProtocol = true
 
     private var pencilDown = false
     private var hoverActive = false
@@ -120,6 +116,8 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
         layer.addSublayer(indicatorLayer)
 
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(handleHover(_:)))
+        hover.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.pencil.rawValue)]
+        hover.cancelsTouchesInView = false
         hover.delegate = self
         addGestureRecognizer(hover)
 
@@ -141,6 +139,14 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            cancelPencil(at: CACurrentMediaTime())
+            stopScrollCoast()
+        }
+    }
 
     deinit {
         scrollCoasting?.cancel()
@@ -230,7 +236,6 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
             smoothedX = nil
             smoothedY = nil
             updateIndicator(normX: nil, normY: nil, pressure: 0)
-            guard usesPenProtocol else { return }
             let raw = Pen.fraction(gesture.location(in: self), in: activeRect) ?? (x: fallbackX, y: fallbackY)
             let s = PenSample(phase: PenPhase.leave, x: raw.x, y: raw.y, t: CACurrentMediaTime())
             sendPen(PenBatch(target: PenTarget.display, samples: [s]))
@@ -241,7 +246,7 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
         guard !pencilDown, CACurrentMediaTime() - lastPencilAt > 0.035 else { return }
         // Only accept Apple Pencil hover (which reports altitude or zOffset).
         let isPencilHover = gesture.zOffset > 0 || gesture.altitudeAngle > 0
-        guard usesPenProtocol, isPencilHover,
+        guard isPencilHover,
               let raw = Pen.fraction(gesture.location(in: self), in: activeRect) else { return }
         let wasActive = hoverActive
         hoverActive = true
@@ -279,75 +284,60 @@ private final class PadTouchUIView: UIView, UIGestureRecognizerDelegate {
         hoverActive = false
         pencilDown = true
         lastPencilAt = CACurrentMediaTime()
-        if usesPenProtocol {
-            sendPen(PenBatch(target: PenTarget.display, samples: samples))
-        } else {
-            sendInputEvent(.pointer(.move, x: last.x, y: last.y))
-            sendInputEvent(.pointer(.leftDown, x: last.x, y: last.y))
-        }
+        sendPen(PenBatch(target: PenTarget.display, samples: samples))
         updateIndicator(normX: last.x, normY: last.y, pressure: last.pressure)
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = Self.pencilTouch(in: touches) else { return }
+        guard pencilDown, let touch = Self.pencilTouch(in: touches) else { return }
 
         let coalesced = (event?.coalescedTouches(for: touch) ?? [touch]).filter { $0.type == .pencil }
         let samples = coalesced.compactMap { sample(phase: PenPhase.drag, for: $0, resetFilter: false) }
         guard let last = samples.last else { return }
         lastPencilAt = CACurrentMediaTime()
-        if usesPenProtocol {
-            sendPen(PenBatch(target: PenTarget.display, samples: samples))
-        } else {
-            sendInputEvent(.pointer(.move, x: last.x, y: last.y))
-        }
+        sendPen(PenBatch(target: PenTarget.display, samples: samples))
         updateIndicator(normX: last.x, normY: last.y, pressure: last.pressure)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = Self.pencilTouch(in: touches) else { return }
-        pencilDown = false
-        lastPencilAt = CACurrentMediaTime()
+        guard pencilDown, let touch = Self.pencilTouch(in: touches) else { return }
 
         let fallback = (x: smoothedX ?? 0.5, y: smoothedY ?? 0.5)
-        let coalesced = (event?.coalescedTouches(for: touch) ?? []).filter { $0.type == .pencil }
-        var samples = coalesced.dropLast().compactMap { sample(phase: PenPhase.drag, for: $0, resetFilter: false) }
+        let coalesced = event?.coalescedTouches(for: touch) ?? []
+        var samples = coalesced
+            .filter { $0.type == .pencil && $0.timestamp < touch.timestamp }
+            .compactMap { sample(phase: PenPhase.drag, for: $0) }
         if let up = sample(phase: PenPhase.up, for: touch, resetFilter: false) {
             samples.append(up)
         } else {
             let f = Pen.fraction(touch.preciseLocation(in: self), in: activeRect) ?? fallback
             samples.append(PenSample(phase: PenPhase.up, x: f.x, y: f.y, t: touch.timestamp))
         }
-        if let last = samples.last {
-            if usesPenProtocol {
-                sendPen(PenBatch(target: PenTarget.display, samples: samples))
-            } else {
-                sendInputEvent(.pointer(.leftUp, x: last.x, y: last.y))
-            }
-        }
-        pencilFilter.reset()
-        smoothedX = nil
-        smoothedY = nil
-        lastPressure = 0
-        updateIndicator(normX: nil, normY: nil, pressure: 0)
+        sendPen(PenBatch(target: PenTarget.display, samples: samples))
+        resetPencil()
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = Self.pencilTouch(in: touches) else { return }
+        guard pencilDown, let touch = Self.pencilTouch(in: touches) else { return }
+        cancelPencil(at: touch.timestamp)
+    }
+
+    private func cancelPencil(at timestamp: Double) {
+        guard pencilDown || hoverActive else { return }
+        let leave = PenSample(phase: PenPhase.leave, x: smoothedX ?? 0.5, y: smoothedY ?? 0.5, t: timestamp)
+        sendPen(PenBatch(target: PenTarget.display, samples: [leave]))
+        resetPencil()
+    }
+
+    private func resetPencil() {
         pencilDown = false
+        hoverActive = false
         lastPencilAt = CACurrentMediaTime()
-        let fallback = (x: smoothedX ?? 0.5, y: smoothedY ?? 0.5)
         pencilFilter.reset()
+        hoverFilter.reset()
         smoothedX = nil
         smoothedY = nil
         lastPressure = 0
-
-        let f = Pen.fraction(touch.preciseLocation(in: self), in: activeRect) ?? fallback
-        if usesPenProtocol {
-            sendPen(PenBatch(target: PenTarget.display,
-                             samples: [PenSample(phase: PenPhase.leave, x: f.x, y: f.y, t: touch.timestamp)]))
-        } else {
-            sendInputEvent(.pointer(.leftUp, x: f.x, y: f.y))
-        }
         updateIndicator(normX: nil, normY: nil, pressure: 0)
     }
 
