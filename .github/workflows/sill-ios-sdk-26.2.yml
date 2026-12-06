@@ -1,0 +1,46 @@
+name: Sill iOS SDK 26.2 archive
+on:
+  push:
+    branches:
+      - 'build/sill-ios-sdk-26.2-*'
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Archive with Xcode 26.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          test "$(xcrun --sdk iphoneos26.2 --show-sdk-version)" = 26.2
+          test "$(xcrun --sdk iphoneos26.2 --show-sdk-build-version)" = 23C53
+          xcodebuild -project iOSClient/Sill.xcodeproj -scheme Sill             -sdk iphoneos26.2 -destination 'generic/platform=iOS'             -configuration Release -archivePath "$RUNNER_TEMP/Sill.xcarchive"             CODE_SIGNING_ALLOWED=NO archive
+      - name: Verify and package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/Sill.xcarchive/Products/Applications/Sill.app"
+          plist="$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$plist")" = iphoneos26.2
+          test "$(/usr/libexec/PlistBuddy -c 'Print :DTSDKBuild' "$plist")" = 23C53
+          xcrun vtool -show-build "$app/Sill" | tee "$RUNNER_TEMP/macho-build.txt"
+          grep -Eq '^[[:space:]]*sdk[[:space:]]+26\.2$' "$RUNNER_TEMP/macho-build.txt"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto --norsrc "$app" "$RUNNER_TEMP/ipa/Payload/Sill.app"
+          cd "$RUNNER_TEMP/ipa"
+          zip -qry -X Sill-0.6.3-sdk26.2-unsigned.ipa Payload
+          unzip -tq Sill-0.6.3-sdk26.2-unsigned.ipa
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: Sill-ios-sdk26.2
+          path: ${{ runner.temp }}/ipa/Sill-0.6.3-sdk26.2-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 1
