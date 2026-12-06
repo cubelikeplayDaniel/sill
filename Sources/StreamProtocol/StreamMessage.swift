@@ -92,6 +92,13 @@ public enum StreamMessageKind: UInt8 {
                              // has not come in 4 s (or four round trips), 2 s apart at least (KeyframeRecovery);
                              // at most one a second per connection on the host
     case pen = 45            // device → host: JSON PenBatch — coalesced Pencil samples with pressure and tilt
+    // The Desktop's displays (DesktopDisplays.swift, issue #91). Older hosts skip this as `.unknown`.
+    case nextDisplay = 47    // device → host, empty payload: the Desktop button tapped while the Desktop
+                             // streams, so the Desktop moves to the Mac's next stop (DesktopDisplays: the
+                             // main display first, then each display to its right, wrapping). Only to a host
+                             // whose window list says `desktopDisplays` 2 or more; ignored unless the Desktop
+                             // streams, refused while the Mac is locked. A person at the device (DisplayWake).
+                             // `{"number": n}` is kept for PR #296's list
     case unknown = 255       // never sent: what parseHeader yields for a kind this build does not know
 }
 

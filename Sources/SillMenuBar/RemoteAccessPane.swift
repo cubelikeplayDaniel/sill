@@ -247,7 +247,7 @@ struct RemoteAccessPane: View {
             Text("互联网")
         } footer: {
             if internetAccess {
-                Footnote("互联网上的任何人均能探测端口 \(String(port))，但 Sill 会拒绝所有未配对设备的连接。")
+                Footnote("互联网上的任何人都能访问端口 \(String(port)) 并尝试连接，Sill 会拒绝未配对的设备。关闭此项后，还需在路由器上移除端口转发。")
             } else {
                 Footnote("仅在通过路由器端口转发连接时需要开启。推荐使用 Tailscale 等 VPN，无需暴露公网端口。")
             }
@@ -291,7 +291,7 @@ struct RemoteAccessPane: View {
                 .onSubmit { saveAddressName() }
         } label: {
             Text("动态域名 DDNS（可选）")
-            Text("如果路由器配置了动态域名 (DDNS)，请在此填入，以便公网 IP 变动后设备仍能找到此 Mac。")
+            Text("如果路由器配置了动态域名 (DDNS)，请在此填入，以便公网 IP 变动后设备仍能找到此 Mac。如果路由器使用不同的外部端口，请在域名后加上 :端口。")
         }
         if let nameProblem { Warning(nameProblem) }
     }

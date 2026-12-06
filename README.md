@@ -28,12 +28,18 @@ Sill's own [tap](https://github.com/Saffsanity/homebrew-sill). Sill for iPhone
 and iPad is free on the [App Store](https://apps.apple.com/app/id6816359860),
 and you can also build it from source (below).
 
+From 0.6.2 on, Sill for Mac updates itself from Settings › General with Update Now, or by
+itself when you turn on Automatically update Sill (off unless you do; it installs
+only while no iPhone or iPad is connected). Either way it checks a new version two
+ways before installing it: Apple's signature and notarization for Sill's
+developer, and the release signed with Sill's own update key.
+
 To try the next version before it ships: Sill for iPhone and iPad has a
 [public beta on TestFlight](https://testflight.apple.com/join/6v7nqyn3), and Sill for Mac
 has [nightly builds](https://github.com/Saffsanity/sill/releases/tag/nightly) on
 GitHub, notarized like a release but not supported. Your devices stay paired
-(a nightly uses the release's identity), and Sill's update check never offers
-a nightly: the release above is the one to use.
+(a nightly uses the release's identity). Sill offers a nightly as an update only
+with Use nightly builds on: otherwise the release above is the one to use.
 
 ## Screenshots
 
@@ -78,6 +84,9 @@ Sill has layouts of its own.
   your device: you compose and choose there, and what you choose is typed on
   your Mac. Dictation types on your Mac too. Reverse Scrolling, in the settings
   panel, turns a finger's scroll and the on-screen trackpad's the other way.
+  A finger held a moment on the picture and then moved drags what's under it,
+  a window, a slider or a selection, and one lifted without moving right-clicks;
+  with Hold, Then Drag off, in the settings panel, a hold right-clicks at once.
   Three fingers swipe and pinch as on a Mac's trackpad: Mission Control, App
   Exposé, the Spaces, Apps and Show Desktop, through the keyboard shortcuts
   your Mac has for them.
@@ -106,6 +115,9 @@ Sill has layouts of its own.
   the inner display; half open, the picture is above the fold with a trackpad
   and keys below; closed, Sill runs on the cover display. Nothing you touch
   sits on the fold.
+- **The Desktop** on a Mac with more than one screen: tap Desktop while it
+  shows to step to the next screen, starting from your main one. The button
+  shows which screen is up.
 - **The menus** of the app you use reach your device too: in the iPad's own
   menu bar on iPadOS 26 or later, and behind the Menus button in Sill's bar.
   Sill for Mac reads each menu from the app as you open it and chooses the
@@ -116,8 +128,9 @@ Sill has layouts of its own.
   your device until you remove it or forget the Mac. The button beside
   "Connect to a Mac" lists them instead, and Sill remembers which you chose.
 - **A short tour** shows Sill's controls the first time your device shows a
-  Mac's picture, and once more after an update that adds controls, with
-  what's new marked New; Take the Tour, in the settings panel, shows it again.
+  Mac's picture, one part of the screen at a time; after an update, What's New
+  shows once what it adds and where to turn it on. Take the Tour and What's New,
+  at the end of Settings, show them again.
 - **Nearby**, your device finds your Mac with Bonjour on your local network.
   Over a USB cable, your Mac shows as Wired and the connection uses the cable.
   With no shared network, Direct Wireless Connection (off by default) connects
@@ -138,7 +151,9 @@ Sill has layouts of its own.
   Access on. A device away from home gets a quality of its own, Low at Standard
   resolution until you pick another there or in Sill's settings, so a slow
   connection never starts at your home quality; your home quality comes back
-  as soon as a device at home connects. When your device comes home and your
+  as soon as a device at home connects. A device that reaches your Mac through
+  a relay or tunnel running on the Mac itself, such as a userspace Tailscale
+  node or an SSH tunnel, counts as away too. When your device comes home and your
   network lists your Mac, the session moves to your network by itself.
 - **When the link can't keep up**, Sill for Mac notices that it is holding
   frames back and tells your device, which says so over the picture and, in
@@ -181,8 +196,12 @@ connect without pairing: update it.
 Nightly builds: every night main changes, a notarized Sill for Mac built from it
 goes to the [nightly pre-release](https://github.com/Saffsanity/sill/releases/tag/nightly),
 and Sill for iPhone and iPad to TestFlight's testers. A nightly is tested less
-than a release and can break; Sill's update check never offers one, and going back
-from a nightly Sill for Mac to the release keeps its settings and paired devices.
+than a release and can break, and going back from a nightly Sill for Mac to the
+release keeps its settings and paired devices.
+Or turn on Use nightly builds in Sill for Mac's Settings › General (0.6.2 or later): Sill then
+offers each night's build too, built and signed by GitHub from Sill's newest code with nobody
+looking at it first. A nightly installs only when you click Update Now; Automatically update Sill
+installs releases only. A nightly is offered the release it led up to once that is out.
 
 ## Tips
 
