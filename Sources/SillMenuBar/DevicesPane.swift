@@ -114,7 +114,7 @@ struct DevicesPane: View {
                 if requirePairing {
                     Footnote("每台 iPad 或 iPhone 只需配对一次：通过 USB 数据线连接会自动完成配对，通过 Wi\u{2011}Fi 连接则扫描或输入此 Mac 显示的配对码。所有传输内容均全程加密。")
                 } else {
-                    Label("同一局域网内（或开启“无线直连”时附近）的任何设备无需配对即可看到并控制此 Mac。传输仍保持加密。",
+                    Label("同一局域网内的设备、开启“无线直连”时附近的设备，以及此 Mac 上的任何应用，都可无需配对查看并控制此 Mac。连接仍会加密。",
                           systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.orange)
@@ -125,7 +125,7 @@ struct DevicesPane: View {
             Section {
                 Toggle("向屏幕共享显示配对窗口", isOn: $showPairingWindowToScreenSharing)
             } footer: {
-                Footnote("当你通过“屏幕共享”或其他远程桌面软件操作此 Mac 时开启此项，以便看到配对码窗口。")
+                Footnote("当你通过“屏幕共享”或其他远程桌面软件操作此 Mac 时，开启此项即可看到配对码窗口。任何能远程查看此 Mac 屏幕的人也能读到配对码。通过 Sill 串流此 Mac 的设备始终不会看到配对窗口。")
             }
             // The off-console view (docs/off-console-plan.md, issue #316): at once, no restart; the Mac's alone.
             Section {
@@ -210,7 +210,7 @@ struct DevicesPane: View {
         } header: {
             Text("已配对设备")
         } footer: {
-            Footnote("已配对设备可在局域网、附近无线直连或开启“远程访问”时连接并控制此 Mac。双击设备名称可重命名。")
+            Footnote("已配对设备可在局域网、附近无线直连或开启“远程访问”时连接并控制此 Mac。双击设备名称可重命名。设备丢失时，可在此移除。")
         }
     }
 }
